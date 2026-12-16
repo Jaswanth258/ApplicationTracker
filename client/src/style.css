@@ -1,0 +1,149 @@
+:root {
+  font-family: Inter, Aptos, system-ui, sans-serif;
+  color: #202538;
+  background: #f5f6fa;
+  font-synthesis: none;
+  line-height: 1.5;
+}
+
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+input,
+select,
+button {
+  font: inherit;
+}
+a {
+  color: inherit;
+}
+:focus-visible {
+  outline: 3px solid #5b66ce;
+  outline-offset: 3px;
+}
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px max(20px, calc((100vw - 1040px) / 2));
+  background: #fff;
+  border-bottom: 1px solid #e1e4ee;
+}
+.brand {
+  font-weight: 700;
+  text-decoration: none;
+}
+.dashboard {
+  width: min(1040px, calc(100% - 36px));
+  margin: 35px auto;
+}
+h1 {
+  font-size: clamp(1.9rem, 1.5rem + 1.5vw, 2.8rem);
+  line-height: 1.12;
+  letter-spacing: -0.045em;
+  margin: 0 0 22px;
+}
+h2 {
+  font-size: 1.15rem;
+  letter-spacing: -0.02em;
+  margin: 0 0 15px;
+}
+p {
+  color: #505976;
+  margin: 0 0 10px;
+}
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 380px) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.panel {
+  background: #fff;
+  border: 1px solid #e1e4ee;
+  border-radius: 14px;
+  padding: 21px;
+}
+fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: 12px;
+}
+label {
+  display: grid;
+  gap: 4px;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+input,
+select {
+  width: 100%;
+  min-height: 40px;
+  border: 1px solid #aeb5ce;
+  border-radius: 7px;
+  background: #fff;
+  color: #202538;
+  padding: 7px 8px;
+}
+button[type='submit'],
+.panel button {
+  justify-self: start;
+  min-height: 40px;
+  color: #fff;
+  background: #373997;
+  border: 0;
+  border-radius: 7px;
+  padding: 8px 14px;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+.application-list {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.application-list li {
+  display: grid;
+  gap: 2px;
+  padding: 12px 0;
+  border-top: 1px solid #e1e4ee;
+  overflow-wrap: anywhere;
+}
+.application-list span,
+.application-list time {
+  color: #505976;
+  font-size: 0.9rem;
+}
+form p {
+  margin: 11px 0 0;
+}
+.error {
+  color: #9c253a;
+}
+.success {
+  color: #22734e;
+}
+.signin {
+  min-height: 100dvh;
+  padding: 28px 15px;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+}
+.signin h1,
+.signin p {
+  text-align: center;
+}
+@media (max-width: 680px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
