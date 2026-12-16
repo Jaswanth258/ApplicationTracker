@@ -9,6 +9,7 @@ Application Tracker helps you record where you applied, the stage you reached, a
 - Load your saved applications on refresh.
 - Keep each account's applications private.
 - Edit existing applications and combine search by company or role with type, stage, and status filters.
+- Upload and list your private resume versions.
 
 ## Stack and architecture
 
@@ -18,6 +19,7 @@ flowchart LR
     Browser -->|"Session token and JSON request"| API["Express API on Node.js"]
     API -->|"Verify session"| Clerk
     API -->|"Read, insert, or update using verified user ID"| MongoDB
+    API -->|"Save uploaded PDFs"| Files["Private uploads folder on the server"]
 ```
 
 The React app is in `client/`. The Express app, database connection, schema, routes, and middleware are in `server/`. Vite forwards browser API calls to Express in development. Zod validates application input and the MongoDB Node driver persists it.
@@ -32,13 +34,17 @@ The React app is in `client/`. The Express app, database connection, schema, rou
 
 On Windows, use `npm.cmd` in PowerShell if it blocks `npm.ps1`.
 
-| Method | Path                    | Result                                      |
-| ------ | ----------------------- | ------------------------------------------- |
-| GET    | `/api/applications`     | `200` and the signed-in user's applications |
-| POST   | `/api/applications`     | `201` and the new application               |
-| PATCH  | `/api/applications/:id` | `200` and the updated application           |
+| Method | Path                    | Result                                         |
+| ------ | ----------------------- | ---------------------------------------------- |
+| GET    | `/api/applications`     | `200` and the signed-in user's applications    |
+| POST   | `/api/applications`     | `201` and the new application                  |
+| PATCH  | `/api/applications/:id` | `200` and the updated application              |
+| GET    | `/api/resumes`          | `200` and the signed-in user's resume metadata |
+| POST   | `/api/resumes`          | `201` and metadata for the uploaded PDF        |
 
 Invalid authentication returns `401`. Invalid input, including a malformed application ID, returns `400`. Editing an absent or inaccessible application returns `404`.
+
+Resume uploads accept a version label and one PDF up to 5 MiB. The server checks the PDF signature and returns `413` for a larger upload. On Windows the server creates `%LOCALAPPDATA%\ApplicationTracker\private-uploads`. On other systems without `LOCALAPPDATA`, it creates `~/.applicationtracker/private-uploads`.
 
 ## Design decisions
 
@@ -48,6 +54,7 @@ Invalid authentication returns `401`. Invalid input, including a malformed appli
 - **Ownership and update happen in one query.** MongoDB updates only a record matching both the application ID and the verified user ID. Returning the same `404` for missing and inaccessible records avoids revealing whether another user owns that ID.
 - **Search and filters run in React.** The API already scopes the list to the signed-in user. A local filter reacts immediately when the server confirms an edit. If individual lists become large, move filtering and pagination to the API.
 - **Growth features follow demand.** An indexed query is enough to start. Add a background queue when a workflow requires delayed or slow work.
+- **Resume files stay on the server.** MongoDB stores version metadata. The PDF uses a generated filename outside the public web files. If saving metadata fails, the server attempts to remove the written file.
 
 ## Tests and demo
 
@@ -62,6 +69,14 @@ Milestone 2 passed six automated tests. Both test identities could update their 
 ### Live two-account ownership check
 
 With two signed-in Clerk development accounts, the tester used Account B's session to request an edit to Account A's Frigga Cloud application. The live API returned `404 Application not found.` Account A refreshed its dashboard and the stage still showed `Interview`.
+
+### Private upload checkpoint
+
+1. In Account A, upload one sample PDF as **SWE Intern Resume v3**. Check for **Resume uploaded**, then refresh and verify the label is still listed.
+2. Switch to Account B in a separate browser profile and confirm A's label is absent. Upload a different label as B, then switch back to A and confirm that B's label is absent.
+3. Rename a small text file to `.pdf` and try it using the file picker. Expect **Choose a valid PDF file** and verify no new version appears. An oversized PDF should show the 5 MB limit and also leave the list unchanged.
+
+All ten automated tests passed, including private file persistence, metadata isolation, the exact upload size boundary, and cleanup after a simulated database failure. A Chromium run with two signed test identities verified upload, refresh, rejection of a renamed text file, and the second account's empty resume list against the real API and MongoDB.
 
 ### Fresh-clone checklist
 
@@ -87,4 +102,4 @@ Complete the required log during development. Record the date, prompt, suggestio
 
 ## Known limitations
 
-Deletion and private resume upload are planned features. The dashboard loads each user's full list and filters it in the browser. Browser sign-in requires a configured Clerk development instance.
+Resume linking, authenticated PDF downloads, and deletion are planned features. Local file storage suits local development and demos. An ephemeral hosting disk can lose uploads on redeploy, so a hosted version would use persistent object storage. The dashboard loads each user's full application list and filters it in the browser. Browser sign-in requires a configured Clerk development instance.

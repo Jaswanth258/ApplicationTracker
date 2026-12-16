@@ -9,6 +9,17 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     proxy: { '/api': 'http://127.0.0.1:3001' },
+    fs: {
+      deny: [
+        '.env',
+        '.env.*',
+        '*.{crt,pem,key,p12,pfx,cer,der}',
+        '.npmrc',
+        '.yarnrc.yml',
+        '**/.git/**',
+        '**/private-uploads/**',
+      ],
+    },
   },
   build: { outDir: '../dist', emptyOutDir: true },
 })

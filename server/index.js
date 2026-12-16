@@ -1,3 +1,6 @@
+import { mkdir } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import { createApp } from './app.js'
 import { connectDatabase } from './db.js'
 
@@ -13,9 +16,17 @@ async function start() {
   if (!CLERK_PUBLISHABLE_KEY || !CLERK_SECRET_KEY || !MONGODB_URI) {
     throw new Error('Set the Clerk keys and MongoDB URI in server/.env.')
   }
+  const dataDirectory = process.env.LOCALAPPDATA
+    ? join(process.env.LOCALAPPDATA, 'ApplicationTracker')
+    : join(homedir(), '.applicationtracker')
+  const uploadDirectory = join(dataDirectory, 'private-uploads')
+  await mkdir(uploadDirectory, { recursive: true, mode: 0o700 })
+
   const database = await connectDatabase(MONGODB_URI, MONGODB_DATABASE)
   const app = createApp({
     applications: database.applications,
+    resumes: database.resumes,
+    uploadDirectory,
     clerkOptions: {
       publishableKey: CLERK_PUBLISHABLE_KEY,
       secretKey: CLERK_SECRET_KEY,

@@ -154,6 +154,25 @@ button:disabled {
   color: #505976;
   font-size: 0.9rem;
 }
+.resume-panel {
+  margin-top: 18px;
+}
+.resume-panel fieldset {
+  max-width: 420px;
+}
+.resume-list {
+  margin-top: 20px;
+  border-top: 1px solid #e1e4ee;
+}
+.resume-list h3 {
+  margin: 14px 0 8px;
+  font-size: 1rem;
+}
+.resume-versions {
+  margin: 0;
+  padding-left: 20px;
+  overflow-wrap: anywhere;
+}
 form p {
   margin: 11px 0 0;
 }

@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import { generateKeyPairSync, sign } from 'node:crypto'
 import { once } from 'node:events'
+import { mkdtemp, readFile, readdir, rmdir, unlink } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { ObjectId } from 'mongodb'
 import { MongoMemoryServer } from 'mongodb-memory-server-core'
@@ -21,11 +24,13 @@ const sample = {
   stage: 'Assessment',
   status: 'In progress',
 }
+const samplePdf = Buffer.from('%PDF-1.4\n%%EOF\n')
 
 let mongod
 let database
 let server
 let url
+let uploadDirectory
 
 function tokenFor(userId, { expiresIn = 60, authorizedParty = origin } = {}) {
   const now = Math.floor(Date.now() / 1000)
@@ -55,8 +60,21 @@ before(
   async () => {
     mongod = await MongoMemoryServer.create({ binary: { version: '7.0.24' } })
     database = await connectDatabase(mongod.getUri(), 'applicationtracker_test')
+    uploadDirectory = await mkdtemp(
+      join(tmpdir(), 'applicationtracker-uploads-'),
+    )
     server = createApp({
       applications: database.applications,
+      resumes: {
+        find: database.resumes.find.bind(database.resumes),
+        async insertOne(record) {
+          if (record.label === 'Simulated database failure') {
+            throw new Error('Test database failure')
+          }
+          return database.resumes.insertOne(record)
+        },
+      },
+      uploadDirectory,
       clerkOptions: {
         publishableKey,
         secretKey: 'sk_test_local_fixture',
@@ -65,7 +83,7 @@ before(
       },
     }).listen(0, '127.0.0.1')
     await once(server, 'listening')
-    url = `http://127.0.0.1:${server.address().port}/api/applications`
+    url = `http://127.0.0.1:${server.address().port}`
   },
   { timeout: 240_000 },
 )
@@ -74,19 +92,47 @@ after(async () => {
   if (server) await new Promise((resolve) => server.close(resolve))
   await database?.close()
   await mongod?.stop()
+  if (uploadDirectory) {
+    const names = await readdir(uploadDirectory)
+    await Promise.all(names.map((name) => unlink(join(uploadDirectory, name))))
+    await rmdir(uploadDirectory)
+  }
 })
 
-async function request({ method = 'GET', token, body, id } = {}) {
-  const response = await fetch(id === undefined ? url : `${url}/${id}`, {
+async function request({
+  method = 'GET',
+  resource = 'applications',
+  token,
+  body,
+  id,
+} = {}) {
+  const path = id === undefined ? resource : `${resource}/${id}`
+  const multipart = body instanceof FormData
+  const response = await fetch(`${url}/api/${path}`, {
     method,
     headers: {
       Accept: 'application/json',
       ...(token && { Authorization: `Bearer ${token}` }),
-      ...(body !== undefined && { 'Content-Type': 'application/json' }),
+      ...(body !== undefined &&
+        !multipart && { 'Content-Type': 'application/json' }),
     },
-    body: typeof body === 'string' ? body : JSON.stringify(body),
+    body: multipart || typeof body === 'string' ? body : JSON.stringify(body),
   })
   return { status: response.status, body: await response.json() }
+}
+
+function uploadResume(
+  token,
+  { label = 'SWE Intern Resume v3', contents = samplePdf } = {},
+) {
+  const body = new FormData()
+  body.set('label', label)
+  body.set(
+    'resume',
+    new Blob([contents], { type: 'application/pdf' }),
+    'personal-filename.pdf',
+  )
+  return request({ method: 'POST', resource: 'resumes', token, body })
 }
 
 test('limits each account to its own saved applications', async () => {
@@ -201,4 +247,83 @@ test('each account can edit its own application and cannot edit the other accoun
 
   const refreshed = await request({ token: alice })
   assert.deepEqual(refreshed.body.applications, [aliceEdit.body.application])
+})
+
+test('saves resume bytes under a generated key and lists metadata only for the owner', async () => {
+  const alice = tokenFor('user_resume_alice')
+  const bob = tokenFor('user_resume_bob')
+  const result = await uploadResume(alice)
+  assert.equal(result.status, 201)
+  const saved = result.body.resume
+  assert.deepEqual(Object.keys(saved).sort(), [
+    'createdAt',
+    'id',
+    'label',
+    'size',
+  ])
+  assert.equal(saved.label, 'SWE Intern Resume v3')
+  assert.equal(saved.size, samplePdf.length)
+  const stored = await database.resumes.findOne({ _id: new ObjectId(saved.id) })
+  assert.equal(stored.userId, 'user_resume_alice')
+  assert.match(stored.fileKey, /^[a-f0-9-]{36}\.pdf$/u)
+  assert.deepEqual(
+    await readFile(join(uploadDirectory, stored.fileKey)),
+    samplePdf,
+  )
+  const direct = await fetch(`${url}/private-uploads/${stored.fileKey}`)
+  assert.equal(direct.status, 404)
+  await direct.body.cancel()
+
+  assert.deepEqual(await request({ resource: 'resumes', token: alice }), {
+    status: 200,
+    body: { resumes: [saved] },
+  })
+  assert.deepEqual(await request({ resource: 'resumes', token: bob }), {
+    status: 200,
+    body: { resumes: [] },
+  })
+})
+
+test('rejects signed-out, mislabeled, oversized, and invalid-label uploads before saving', async () => {
+  const token = tokenFor('user_resume_invalid')
+  const filesBefore = await readdir(uploadDirectory)
+  const recordsBefore = await database.resumes.countDocuments()
+
+  assert.equal((await uploadResume(undefined)).status, 401)
+  const mislabeled = await uploadResume(token, {
+    contents: Buffer.from('This is plain text.'),
+  })
+  assert.equal(mislabeled.status, 400)
+  const oversized = Buffer.alloc(5 * 1024 * 1024 + 1)
+  samplePdf.copy(oversized)
+  assert.equal((await uploadResume(token, { contents: oversized })).status, 413)
+  assert.equal((await uploadResume(token, { label: ' ' })).status, 400)
+  assert.equal((await request({ resource: 'resumes' })).status, 401)
+
+  assert.deepEqual(await readdir(uploadDirectory), filesBefore)
+  assert.equal(await database.resumes.countDocuments(), recordsBefore)
+})
+
+test('accepts a PDF at the exact upload size limit', async () => {
+  const contents = Buffer.alloc(5 * 1024 * 1024)
+  samplePdf.copy(contents)
+  const result = await uploadResume(tokenFor('user_resume_size_boundary'), {
+    contents,
+  })
+  assert.equal(result.status, 201)
+  assert.equal(result.body.resume.size, contents.length)
+})
+
+test('removes a written file if its resume record cannot be saved', async () => {
+  const filesBefore = await readdir(uploadDirectory)
+  const token = tokenFor('user_resume_failed')
+  const result = await uploadResume(token, {
+    label: 'Simulated database failure',
+  })
+  assert.equal(result.status, 500)
+  assert.deepEqual(await readdir(uploadDirectory), filesBefore)
+  assert.equal(
+    await database.resumes.countDocuments({ userId: 'user_resume_failed' }),
+    0,
+  )
 })

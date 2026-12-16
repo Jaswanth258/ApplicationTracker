@@ -2,6 +2,7 @@ import { SignIn, UserButton, useAuth } from '@clerk/react'
 import { useEffect, useRef, useState } from 'react'
 import { applicationRequest } from './api.js'
 import { emptyFilters, filterApplications } from './filters.js'
+import ResumeUploads from './ResumeUploads.jsx'
 
 const options = {
   type: ['Internship', 'Job'],
@@ -315,6 +316,7 @@ function Tracker({ getToken }) {
               ))}
           </section>
         </div>
+        <ResumeUploads getToken={getToken} />
       </main>
     </div>
   )
