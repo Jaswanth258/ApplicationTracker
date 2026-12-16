@@ -71,6 +71,16 @@ With two signed-in Clerk development accounts, the tester used Account B's sessi
 4. Follow **Setup and run** to configure the two local environment files, choose an empty test database, and start the tracker. Run `npm run build` with the Clerk publishable key configured to verify the build that includes the sign-in flow.
 5. Repeat the browser walkthrough and the two-account ownership check. Run `git status --short` to verify that the local environment files, installed dependencies, and build output leave the checkout clean.
 
+### Windows build recovery
+
+If Vite reports `Cannot find native binding` on Windows x64 after installation, restore the Rolldown binding using the version in the lockfile. Run these PowerShell commands in the checkout root. [Rolldown troubleshooting](https://github.com/rolldown/rolldown/blob/main/docs/guide/troubleshooting.md)
+
+```powershell
+$version = node -p "require('./package-lock.json').packages['node_modules/rolldown'].version"
+npm.cmd install --no-save --include=optional "@rolldown/binding-win32-x64-msvc@$version"
+npm.cmd run build
+```
+
 ## Code0 development log
 
 Complete the required log during development. Record the date, prompt, suggestion, independent verification, outcome, and screenshot from each genuine Code0 activity.
