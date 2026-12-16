@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { generateKeyPairSync, sign } from 'node:crypto'
 import { once } from 'node:events'
 import { after, before, test } from 'node:test'
+import { ObjectId } from 'mongodb'
 import { MongoMemoryServer } from 'mongodb-memory-server-core'
 import { createApp } from './app.js'
 import { connectDatabase } from './db.js'
@@ -75,8 +76,8 @@ after(async () => {
   await mongod?.stop()
 })
 
-async function request({ method = 'GET', token, body } = {}) {
-  const response = await fetch(url, {
+async function request({ method = 'GET', token, body, id } = {}) {
+  const response = await fetch(id === undefined ? url : `${url}/${id}`, {
     method,
     headers: {
       Accept: 'application/json',
@@ -156,4 +157,48 @@ test('rejects invalid fields, invalid JSON, and ownership supplied by the client
     0,
   )
   assert.equal(await database.applications.countDocuments(), recordCount)
+})
+
+test('each account can edit its own application and cannot edit the other account’s application', async () => {
+  const alice = tokenFor('user_edit_alice')
+  const bob = tokenFor('user_edit_bob')
+  const first = await request({ method: 'POST', token: alice, body: sample })
+  const second = await request({
+    method: 'POST',
+    token: bob,
+    body: { ...sample, company: 'Example Company' },
+  })
+  assert.equal(first.status, 201)
+  assert.equal(second.status, 201)
+  const a = first.body.application
+  const b = second.body.application
+
+  const edit = (token, id, body) =>
+    request({ method: 'PATCH', token, id, body })
+  const aliceEdit = await edit(alice, a.id, { stage: 'Interview' })
+  assert.deepEqual(aliceEdit, {
+    status: 200,
+    body: { application: { ...a, stage: 'Interview' } },
+  })
+  const bobEdit = await edit(bob, b.id, { status: 'Withdrawn' })
+  assert.deepEqual(bobEdit, {
+    status: 200,
+    body: { application: { ...b, status: 'Withdrawn' } },
+  })
+
+  const forbidden = await edit(bob, a.id, { status: 'Rejected' })
+  const absent = await edit(bob, new ObjectId().toHexString(), {
+    status: 'Rejected',
+  })
+  assert.equal(forbidden.status, 404)
+  assert.deepEqual(forbidden, absent)
+  assert.equal((await edit(undefined, a.id, { stage: 'Applied' })).status, 401)
+
+  for (const body of [{}, { stage: 'Hired' }, { userId: 'user_edit_bob' }]) {
+    assert.equal((await edit(alice, a.id, body)).status, 400)
+  }
+  assert.equal((await edit(alice, 'invalid', { stage: 'Applied' })).status, 400)
+
+  const refreshed = await request({ token: alice })
+  assert.deepEqual(refreshed.body.applications, [aliceEdit.body.application])
 })

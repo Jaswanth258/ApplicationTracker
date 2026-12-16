@@ -9,6 +9,12 @@ export const applicationSchema = z.strictObject({
   status: z.enum(['In progress', 'Offer received', 'Rejected', 'Withdrawn']),
 })
 
+export const applicationPatchSchema = applicationSchema
+  .partial()
+  .refine((fields) => Object.keys(fields).length > 0, {
+    message: 'Change at least one application field.',
+  })
+
 export function applicationView(record) {
   const { _id, company, role, type, appliedOn, stage, status, createdAt } =
     record

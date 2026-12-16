@@ -1,9 +1,16 @@
 import { json, Router } from 'express'
-import { applicationSchema, applicationView } from '../models/application.js'
+import { ObjectId } from 'mongodb'
+import {
+  applicationPatchSchema,
+  applicationSchema,
+  applicationView,
+} from '../models/application.js'
 import { requireSession } from '../middleware/auth.js'
+import { HttpError } from '../middleware/errors.js'
 
 export function applicationRoutes(applications) {
   const router = Router()
+  const readDetails = json({ limit: '16kb' })
   router.use(requireSession)
 
   router.get('/', async (_req, res) => {
@@ -14,7 +21,7 @@ export function applicationRoutes(applications) {
     res.json({ applications: items.map(applicationView) })
   })
 
-  router.post('/', json({ limit: '16kb' }), async (req, res) => {
+  router.post('/', readDetails, async (req, res) => {
     const details = applicationSchema.parse(req.body)
     const record = {
       ...details,
@@ -25,6 +32,20 @@ export function applicationRoutes(applications) {
     res
       .status(201)
       .json({ application: applicationView({ ...record, _id: insertedId }) })
+  })
+
+  router.patch('/:id', readDetails, async (req, res) => {
+    if (!ObjectId.isValid(req.params.id)) {
+      throw new HttpError(400, 'Invalid application ID.')
+    }
+    const changes = applicationPatchSchema.parse(req.body)
+    const updated = await applications.findOneAndUpdate(
+      { _id: new ObjectId(req.params.id), userId: res.locals.userId },
+      { $set: changes },
+      { returnDocument: 'after' },
+    )
+    if (!updated) throw new HttpError(404, 'Application not found.')
+    res.json({ application: applicationView(updated) })
   })
 
   return router

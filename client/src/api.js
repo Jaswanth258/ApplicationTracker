@@ -1,11 +1,14 @@
 export async function applicationRequest(
   getToken,
-  { method = 'GET', details, signal } = {},
+  { method = 'GET', details, id, signal } = {},
 ) {
   const token = await getToken()
   if (!token) throw new Error('Your session ended. Sign in to continue.')
 
-  const response = await fetch('/api/applications', {
+  const path = id
+    ? `/api/applications/${encodeURIComponent(id)}`
+    : '/api/applications'
+  const response = await fetch(path, {
     method,
     signal,
     headers: {

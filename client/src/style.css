@@ -80,6 +80,11 @@ label {
   font-size: 0.9rem;
   font-weight: 600;
 }
+.select-field {
+  display: grid;
+  gap: 4px;
+  font-size: 0.9rem;
+}
 input,
 select {
   width: 100%;
@@ -105,6 +110,27 @@ button:disabled {
   opacity: 0.65;
   cursor: default;
 }
+.panel .secondary {
+  background: #f0f1fa;
+  color: #373997;
+  border: 1px solid #dce0ef;
+}
+.form-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.filters,
+.filter-options {
+  display: grid;
+  gap: 10px;
+}
+.filters {
+  margin-bottom: 16px;
+}
+.filter-options {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
 .application-list {
   padding: 0;
   margin: 0;
@@ -112,9 +138,15 @@ button:disabled {
 }
 .application-list li {
   display: grid;
-  gap: 2px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
   padding: 12px 0;
   border-top: 1px solid #e1e4ee;
+}
+.application-details {
+  display: grid;
+  gap: 2px;
   overflow-wrap: anywhere;
 }
 .application-list span,
@@ -145,5 +177,10 @@ form p {
 @media (max-width: 680px) {
   .workspace {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 395px) {
+  .filter-options {
+    grid-template-columns: 1fr;
   }
 }

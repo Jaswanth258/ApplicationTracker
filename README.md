@@ -2,12 +2,13 @@
 
 Application Tracker helps you record where you applied, the stage you reached, and the outcome of each job or internship application.
 
-## Milestone 1
+## Features
 
 - Sign in through Clerk.
 - Save company, role, application type, date applied, stage, and status.
 - Load your saved applications on refresh.
 - Keep each account's applications private.
+- Edit existing applications and combine search by company or role with type, stage, and status filters.
 
 ## Stack and architecture
 
@@ -16,7 +17,7 @@ flowchart LR
     Browser["React dashboard"] -->|"Sign-in"| Clerk
     Browser -->|"Session token and JSON request"| API["Express API on Node.js"]
     API -->|"Verify session"| Clerk
-    API -->|"Read or insert using verified user ID"| MongoDB
+    API -->|"Read, insert, or update using verified user ID"| MongoDB
 ```
 
 The React app is in `client/`. The Express app, database connection, schema, routes, and middleware are in `server/`. Vite forwards browser API calls to Express in development. Zod validates application input and the MongoDB Node driver persists it.
@@ -29,23 +30,32 @@ The React app is in `client/`. The Express app, database connection, schema, rou
 4. Copy `server/.env.example` to `server/.env`. Set `CLERK_PUBLISHABLE_KEY` to the same key and `CLERK_SECRET_KEY` to the matching secret. Set `MONGODB_URI` for your database. The example points to localhost.
 5. Run `npm run dev` and open [localhost:5173](http://localhost:5173).
 
-The API exposes `GET /api/applications` and `POST /api/applications`. A successful create returns `201`; missing or invalid authentication returns `401`; invalid application data returns `400`.
+| Method | Path                    | Result                                      |
+| ------ | ----------------------- | ------------------------------------------- |
+| GET    | `/api/applications`     | `200` and the signed-in user's applications |
+| POST   | `/api/applications`     | `201` and the new application               |
+| PATCH  | `/api/applications/:id` | `200` and the updated application           |
+
+Invalid authentication returns `401`. Invalid input, including a malformed application ID, returns `400`. Editing an absent or inaccessible application returns `404`.
 
 ## Design decisions
 
 - **Stage and status are independent.** A record can show that a candidate reached Interview and was ultimately Rejected.
 - **The session sets the owner.** Express gets `userId` from the verified Clerk session. The server filters every list by that ID. An index starting with `userId` supports the account filter and sort.
 - **Validation lives at the API boundary.** Zod describes the fields accepted from the form. The native MongoDB driver handles storage and indexes.
-- **A future record lookup will return `404` for absent or inaccessible records.** A lookup by both record ID and account ID gives the same response in both cases.
-- **Growth features follow demand.** The pilot fetches small per-user lists. An indexed query is enough to start. Add pagination when lists grow and a background queue when a workflow requires delayed or slow work.
+- **Ownership and update happen in one query.** MongoDB updates only a record matching both the application ID and the verified user ID. Returning the same `404` for missing and inaccessible records avoids revealing whether another user owns that ID.
+- **Search and filters run in React.** The API already scopes the list to the signed-in user. A local filter reacts immediately when the server confirms an edit. If individual lists become large, move filtering and pagination to the API.
+- **Growth features follow demand.** An indexed query is enough to start. Add a background queue when a workflow requires delayed or slow work.
 
 ## Tests and demo
 
-Run `npm test` for API integration tests. They start a disposable MongoDB 7.0.24 instance and verify locally signed session fixtures through Clerk's Express middleware. The first run may download a MongoDB test executable. Run `npm run lint`, `npm run format:check`, and `npm run build` before committing.
+Run `npm test` for the API integration and filter tests. The integration tests start a disposable MongoDB 7.0.24 instance and verify locally signed session fixtures through Clerk's Express middleware. The first run may download a MongoDB test executable. Run `npm run lint`, `npm run format:check`, and `npm run build` before committing.
 
-For the browser walkthrough, sign in as Account A, save a sample application, and refresh. Sign out and sign in as Account B. B should see an empty list until B creates an application. Return to A and confirm its list still contains only A's records.
+For the browser walkthrough, sign in as Account A, save a sample application, and refresh. Search by company and filter for its current stage. Edit the application and change its stage. The row should disappear from the current view and return with the updated stage after you clear the filters. Refresh to verify that the edit persisted. Sign in as Account B and confirm that B sees only its own records.
 
 Milestone 1 verification on December 16, 2026 passed all three automated tests. They confirmed owner-scoped creation and reads against MongoDB, rejection of missing or invalid sessions, and rejection of invalid input without additional records. The manual two-account browser walkthrough awaits a configured Clerk development app.
+
+Milestone 2 passed six automated tests. Both test identities could update their own records. A cross-account edit returned the same `404` as a missing record and left the original unchanged. The filter tests verified combined criteria and how an edit changes the results. A separate Chromium run with a test session and sample API responses covered the edit form, save retry, cancellation, and clearing filters.
 
 ## Code0 development log
 
@@ -53,4 +63,4 @@ Complete the required log during development. Record the date, prompt, suggestio
 
 ## Known limitations
 
-This milestone supports creating and listing applications. Editing, deletion, filters, and private resume upload are planned features. Browser sign-in requires a configured Clerk development instance.
+Deletion and private resume upload are planned features. The dashboard loads each user's full list and filters it in the browser. Browser sign-in requires a configured Clerk development instance.

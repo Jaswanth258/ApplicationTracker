@@ -1,6 +1,7 @@
 import { SignIn, UserButton, useAuth } from '@clerk/react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { applicationRequest } from './api.js'
+import { emptyFilters, filterApplications } from './filters.js'
 
 const options = {
   type: ['Internship', 'Job'],
@@ -8,16 +9,68 @@ const options = {
   status: ['In progress', 'Offer received', 'Rejected', 'Withdrawn'],
 }
 
-function SelectField({ name, label }) {
+function SelectField({ name, label, defaultValue }) {
+  const id = `application-${name}`
   return (
-    <label>
-      {label}
-      <select name={name}>
+    <div className="select-field">
+      <label htmlFor={id}>{label}</label>
+      <select id={id} name={name} defaultValue={defaultValue}>
         {options[name].map((value) => (
           <option key={value}>{value}</option>
         ))}
       </select>
-    </label>
+    </div>
+  )
+}
+
+function ApplicationFilters({ filters, onChange }) {
+  function update(event) {
+    onChange({ ...filters, [event.target.name]: event.target.value })
+  }
+
+  return (
+    <div className="filters" role="group" aria-label="Application filters">
+      <label className="filter-search">
+        Search applications
+        <input
+          name="query"
+          type="search"
+          value={filters.query}
+          onChange={update}
+          placeholder="Company or role"
+        />
+      </label>
+      <div className="filter-options">
+        {[
+          ['type', 'Type', 'All types'],
+          ['stage', 'Stage', 'All stages'],
+          ['status', 'Status', 'All statuses'],
+        ].map(([name, label, all]) => (
+          <div className="select-field" key={name}>
+            <label htmlFor={`filter-${name}`}>{label}</label>
+            <select
+              id={`filter-${name}`}
+              name={name}
+              value={filters[name]}
+              onChange={update}
+            >
+              <option value="">{all}</option>
+              {options[name].map((value) => (
+                <option key={value}>{value}</option>
+              ))}
+            </select>
+          </div>
+        ))}
+      </div>
+      <button
+        type="button"
+        className="secondary"
+        disabled={!Object.values(filters).some(Boolean)}
+        onClick={() => onChange(emptyFilters)}
+      >
+        Clear filters
+      </button>
+    </div>
   )
 }
 
@@ -27,6 +80,10 @@ function Tracker({ getToken }) {
   const [retryCount, setRetryCount] = useState(0)
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState(null)
+  const [editing, setEditing] = useState(null)
+  const [filters, setFilters] = useState(emptyFilters)
+  const formRef = useRef(null)
+  const visibleItems = filterApplications(items, filters)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -44,20 +101,55 @@ function Tracker({ getToken }) {
     return () => controller.abort()
   }, [getToken, retryCount])
 
+  useEffect(() => {
+    if (editing) formRef.current.elements.namedItem('company').focus()
+  }, [editing])
+
+  function selectApplication(application) {
+    setEditing(application)
+    setNotice(null)
+  }
+
   async function save(event) {
     event.preventDefault()
     const form = event.currentTarget
-    const details = Object.fromEntries(new FormData(form))
+    const fields = Array.from(new FormData(form), ([field, value]) => [
+      field,
+      value.trim(),
+    ])
+    const details = Object.fromEntries(
+      editing
+        ? fields.filter(([field, value]) => editing[field] !== value)
+        : fields,
+    )
+    if (editing && Object.keys(details).length === 0) {
+      setNotice({
+        message: 'Change at least one application field.',
+        isError: true,
+      })
+      return
+    }
     setSaving(true)
     setNotice(null)
     try {
       const { application } = await applicationRequest(getToken, {
-        method: 'POST',
+        method: editing ? 'PATCH' : 'POST',
+        id: editing?.id,
         details,
       })
-      setItems((current) => [application, ...current])
-      form.reset()
-      setNotice({ message: 'Application saved.' })
+      if (editing) {
+        setItems((current) =>
+          current.map((item) =>
+            item.id === application.id ? application : item,
+          ),
+        )
+        setEditing(null)
+        setNotice({ message: 'Application updated.' })
+      } else {
+        setItems((current) => [application, ...current])
+        form.reset()
+        setNotice({ message: 'Application saved.' })
+      }
     } catch (error) {
       setNotice({ message: error.message, isError: true })
     } finally {
@@ -77,13 +169,16 @@ function Tracker({ getToken }) {
         <h1>My applications</h1>
         <div className="workspace">
           <section className="panel" aria-labelledby="form-title">
-            <h2 id="form-title">Add an application</h2>
-            <form onSubmit={save}>
+            <h2 id="form-title">
+              {editing ? 'Edit application' : 'Add an application'}
+            </h2>
+            <form key={editing?.id ?? 'new'} ref={formRef} onSubmit={save}>
               <fieldset disabled={saving || load.state !== 'ready'}>
                 <label>
                   Company
                   <input
                     name="company"
+                    defaultValue={editing?.company}
                     autoComplete="organization"
                     maxLength={120}
                     required
@@ -93,21 +188,54 @@ function Tracker({ getToken }) {
                   Role
                   <input
                     name="role"
+                    defaultValue={editing?.role}
                     autoComplete="organization-title"
                     maxLength={120}
                     required
                   />
                 </label>
-                <SelectField name="type" label="Application type" />
+                <SelectField
+                  name="type"
+                  label="Application type"
+                  defaultValue={editing?.type}
+                />
                 <label>
                   Date applied
-                  <input name="appliedOn" type="date" required />
+                  <input
+                    name="appliedOn"
+                    type="date"
+                    defaultValue={editing?.appliedOn}
+                    required
+                  />
                 </label>
-                <SelectField name="stage" label="Stage" />
-                <SelectField name="status" label="Status" />
-                <button type="submit">
-                  {saving ? 'Saving…' : 'Save application'}
-                </button>
+                <SelectField
+                  name="stage"
+                  label="Stage"
+                  defaultValue={editing?.stage}
+                />
+                <SelectField
+                  name="status"
+                  label="Status"
+                  defaultValue={editing?.status}
+                />
+                <div className="form-actions">
+                  <button type="submit">
+                    {saving
+                      ? 'Saving…'
+                      : editing
+                        ? 'Save changes'
+                        : 'Save application'}
+                  </button>
+                  {editing && (
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={() => selectApplication(null)}
+                    >
+                      Cancel edit
+                    </button>
+                  )}
+                </div>
               </fieldset>
               {notice && (
                 <p
@@ -146,20 +274,42 @@ function Tracker({ getToken }) {
             )}
             {load.state === 'ready' &&
               (items.length ? (
-                <ul className="application-list">
-                  {items.map((item) => (
-                    <li key={item.id}>
-                      <strong>{item.role}</strong>
-                      <span>
-                        {item.company} · {item.type}
-                      </span>
-                      <span>
-                        {item.stage} · {item.status}
-                      </span>
-                      <time dateTime={item.appliedOn}>{item.appliedOn}</time>
-                    </li>
-                  ))}
-                </ul>
+                <>
+                  <ApplicationFilters filters={filters} onChange={setFilters} />
+                  {visibleItems.length ? (
+                    <ul className="application-list">
+                      {visibleItems.map((item) => (
+                        <li key={item.id}>
+                          <div className="application-details">
+                            <strong>{item.role}</strong>
+                            <span>
+                              {item.company} · {item.type}
+                            </span>
+                            <span>
+                              {item.stage} · {item.status}
+                            </span>
+                            <time dateTime={item.appliedOn}>
+                              {item.appliedOn}
+                            </time>
+                          </div>
+                          <button
+                            type="button"
+                            className="secondary"
+                            aria-label={`Edit ${item.role} at ${item.company}`}
+                            disabled={saving || editing !== null}
+                            onClick={() => selectApplication(item)}
+                          >
+                            Edit
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p role="status">
+                      No applications match your search and filters.
+                    </p>
+                  )}
+                </>
               ) : (
                 <p>Add your first application to get started.</p>
               ))}
