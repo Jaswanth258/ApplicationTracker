@@ -67,6 +67,7 @@ before(
       applications: database.applications,
       resumes: {
         find: database.resumes.find.bind(database.resumes),
+        findOne: database.resumes.findOne.bind(database.resumes),
         async insertOne(record) {
           if (record.label === 'Simulated database failure') {
             throw new Error('Test database failure')
@@ -326,4 +327,68 @@ test('removes a written file if its resume record cannot be saved', async () => 
     await database.resumes.countDocuments({ userId: 'user_resume_failed' }),
     0,
   )
+})
+
+test('links only an owned resume to an owned application and preserves the exact version', async () => {
+  const alice = tokenFor('user_link_alice')
+  const bob = tokenFor('user_link_bob')
+  const create = (token) => request({ method: 'POST', token, body: sample })
+  const edit = (token, id, body) =>
+    request({ method: 'PATCH', token, id, body })
+  const [aliceCreated, bobCreated, original, other] = await Promise.all([
+    create(alice),
+    create(bob),
+    uploadResume(alice, { label: 'Resume v3' }),
+    uploadResume(bob, { label: 'Bob resume' }),
+  ])
+  for (const result of [aliceCreated, bobCreated, original, other])
+    assert.equal(result.status, 201)
+  const first = aliceCreated.body.application
+  const second = bobCreated.body.application
+  const aliceResumeId = original.body.resume.id
+  const bobResumeId = other.body.resume.id
+  assert.equal(first.resumeId, null)
+
+  const aliceLink = await edit(alice, first.id, { resumeId: aliceResumeId })
+  assert.deepEqual(aliceLink, {
+    status: 200,
+    body: { application: { ...first, resumeId: aliceResumeId } },
+  })
+  const bobLink = await edit(bob, second.id, { resumeId: bobResumeId })
+  assert.equal(bobLink.status, 200)
+  assert.equal(bobLink.body.application.resumeId, bobResumeId)
+
+  const denied = await edit(bob, second.id, {
+    resumeId: aliceResumeId,
+    status: 'Rejected',
+  })
+  assert.deepEqual(denied, {
+    status: 404,
+    body: { error: 'Resume not found.' },
+  })
+  assert.deepEqual(
+    await edit(bob, second.id, { resumeId: new ObjectId().toHexString() }),
+    denied,
+  )
+  assert.equal(
+    (await edit(bob, first.id, { resumeId: bobResumeId })).status,
+    404,
+  )
+  assert.equal(
+    (await edit(alice, first.id, { resumeId: 'invalid' })).status,
+    400,
+  )
+  const latestBob = await request({ token: bob })
+  assert.deepEqual(latestBob.body.applications, [bobLink.body.application])
+
+  const newVersion = await uploadResume(alice, { label: 'Resume v4' })
+  assert.equal(newVersion.status, 201)
+  assert.notEqual(newVersion.body.resume.id, aliceResumeId)
+  const latestAlice = await request({ token: alice })
+  assert.deepEqual(latestAlice.body.applications, [aliceLink.body.application])
+
+  const unlinked = await edit(alice, first.id, { resumeId: null })
+  assert.deepEqual(unlinked, { status: 200, body: { application: first } })
+  const retained = await request({ token: alice, resource: 'resumes' })
+  assert.ok(retained.body.resumes.some(({ id }) => id === aliceResumeId))
 })

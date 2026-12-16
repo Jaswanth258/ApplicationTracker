@@ -11,13 +11,29 @@ export const applicationSchema = z.strictObject({
 
 export const applicationPatchSchema = applicationSchema
   .partial()
+  .extend({
+    resumeId: z
+      .string()
+      .regex(/^[a-f0-9]{24}$/i, 'Invalid resume ID.')
+      .nullable()
+      .optional(),
+  })
   .refine((fields) => Object.keys(fields).length > 0, {
     message: 'Change at least one application field.',
   })
 
 export function applicationView(record) {
-  const { _id, company, role, type, appliedOn, stage, status, createdAt } =
-    record
+  const {
+    _id,
+    company,
+    role,
+    type,
+    appliedOn,
+    stage,
+    status,
+    resumeId,
+    createdAt,
+  } = record
   return {
     id: _id.toHexString(),
     company,
@@ -26,6 +42,7 @@ export function applicationView(record) {
     appliedOn,
     stage,
     status,
+    resumeId: resumeId?.toHexString() ?? null,
     createdAt,
   }
 }

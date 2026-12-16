@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { applicationRequest } from './api.js'
 import { emptyFilters, filterApplications } from './filters.js'
 import ResumeUploads from './ResumeUploads.jsx'
+import { useResumeVersions } from './useResumeVersions.js'
 
 const options = {
   type: ['Internship', 'Job'],
@@ -82,9 +83,14 @@ function Tracker({ getToken }) {
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState(null)
   const [editing, setEditing] = useState(null)
+  const [selectedResumeId, setSelectedResumeId] = useState('')
   const [filters, setFilters] = useState(emptyFilters)
   const formRef = useRef(null)
   const visibleItems = filterApplications(items, filters)
+  const resumeVersions = useResumeVersions(getToken)
+  const resumeLabels = new Map(
+    resumeVersions.items.map(({ id, label }) => [id, label]),
+  )
 
   useEffect(() => {
     const controller = new AbortController()
@@ -108,6 +114,7 @@ function Tracker({ getToken }) {
 
   function selectApplication(application) {
     setEditing(application)
+    setSelectedResumeId(application?.resumeId ?? '')
     setNotice(null)
   }
 
@@ -116,7 +123,7 @@ function Tracker({ getToken }) {
     const form = event.currentTarget
     const fields = Array.from(new FormData(form), ([field, value]) => [
       field,
-      value.trim(),
+      field === 'resumeId' ? value || null : value.trim(),
     ])
     const details = Object.fromEntries(
       editing
@@ -219,6 +226,36 @@ function Tracker({ getToken }) {
                   label="Status"
                   defaultValue={editing?.status}
                 />
+                {editing && (
+                  <div className="select-field">
+                    <label htmlFor="application-resume">Resume version</label>
+                    <select
+                      id="application-resume"
+                      name="resumeId"
+                      value={selectedResumeId}
+                      onChange={(event) =>
+                        setSelectedResumeId(event.target.value)
+                      }
+                      disabled={
+                        resumeVersions.loading ||
+                        Boolean(resumeVersions.loadError)
+                      }
+                    >
+                      <option value="">No resume linked</option>
+                      {editing.resumeId &&
+                        !resumeLabels.has(editing.resumeId) && (
+                          <option value={editing.resumeId}>
+                            Linked version unavailable
+                          </option>
+                        )}
+                      {resumeVersions.items.map(({ id, label }) => (
+                        <option key={id} value={id}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
                 <div className="form-actions">
                   <button type="submit">
                     {saving
@@ -292,6 +329,13 @@ function Tracker({ getToken }) {
                             <time dateTime={item.appliedOn}>
                               {item.appliedOn}
                             </time>
+                            {item.resumeId && !resumeVersions.loading && (
+                              <span>
+                                Resume:{' '}
+                                {resumeLabels.get(item.resumeId) ??
+                                  'Linked version unavailable'}
+                              </span>
+                            )}
                           </div>
                           <button
                             type="button"
@@ -316,7 +360,7 @@ function Tracker({ getToken }) {
               ))}
           </section>
         </div>
-        <ResumeUploads getToken={getToken} />
+        <ResumeUploads getToken={getToken} {...resumeVersions} />
       </main>
     </div>
   )

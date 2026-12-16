@@ -17,7 +17,7 @@ export function createApp({
     next()
   })
   app.use(['/api/applications', '/api/resumes'], clerkMiddleware(clerkOptions))
-  app.use('/api/applications', applicationRoutes(applications))
+  app.use('/api/applications', applicationRoutes({ applications, resumes }))
   app.use('/api/resumes', resumeRoutes({ resumes, uploadDirectory }))
   app.use((_req, _res, next) => next(new HttpError(404, 'Route not found.')))
   app.use(handleError)

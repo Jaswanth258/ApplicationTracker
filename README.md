@@ -10,6 +10,7 @@ Application Tracker helps you record where you applied, the stage you reached, a
 - Keep each account's applications private.
 - Edit existing applications and combine search by company or role with type, stage, and status filters.
 - Upload and list your private resume versions.
+- Link or unlink the exact resume version on an existing application.
 
 ## Stack and architecture
 
@@ -42,7 +43,7 @@ On Windows, use `npm.cmd` in PowerShell if it blocks `npm.ps1`.
 | GET    | `/api/resumes`          | `200` and the signed-in user's resume metadata |
 | POST   | `/api/resumes`          | `201` and metadata for the uploaded PDF        |
 
-Invalid authentication returns `401`. Invalid input, including a malformed application ID, returns `400`. Editing an absent or inaccessible application returns `404`.
+Invalid authentication returns `401`. Invalid input, including a malformed application or resume ID, returns `400`. An absent or inaccessible record returns `404`. To link a resume, send its `resumeId` in an application edit. Send `resumeId: null` to clear the link.
 
 Resume uploads accept a version label and one PDF up to 5 MiB. The server checks the PDF signature and returns `413` for a larger upload. On Windows the server creates `%LOCALAPPDATA%\ApplicationTracker\private-uploads`. On other systems without `LOCALAPPDATA`, it creates `~/.applicationtracker/private-uploads`.
 
@@ -55,6 +56,7 @@ Resume uploads accept a version label and one PDF up to 5 MiB. The server checks
 - **Search and filters run in React.** The API already scopes the list to the signed-in user. A local filter reacts immediately when the server confirms an edit. If individual lists become large, move filtering and pagination to the API.
 - **Growth features follow demand.** An indexed query is enough to start. Add a background queue when a workflow requires delayed or slow work.
 - **Resume files stay on the server.** MongoDB stores version metadata. The PDF uses a generated filename outside the public web files. If saving metadata fails, the server attempts to remove the written file.
+- **Resume links preserve the version sent.** Express verifies that the selected resume belongs to the signed-in user, then scopes the application update to that same user. A new upload creates a new version. Clearing a link leaves the old upload in the resume list.
 
 ## Tests and demo
 
@@ -77,6 +79,14 @@ With two signed-in Clerk development accounts, the tester used Account B's sessi
 3. Rename a small text file to `.pdf` and try it using the file picker. Expect **Choose a valid PDF file** and verify no new version appears. An oversized PDF should show the 5 MB limit and also leave the list unchanged.
 
 All ten automated tests passed, including private file persistence, metadata isolation, the exact upload size boundary, and cleanup after a simulated database failure. A Chromium run with two signed test identities verified upload, refresh, rejection of a renamed text file, and the second account's empty resume list against the real API and MongoDB.
+
+### Resume linking checkpoint
+
+1. In Account A, choose **Edit** on an existing application, select an uploaded **Resume version**, and save. After refresh, the row should show that exact version.
+2. In Account B, confirm the picker shows B's uploads. A direct edit request using B's session and A's resume ID should return `404` and leave B's existing link intact.
+3. Upload a newer version. The application should keep the old link until you change it. Choose **No resume linked** to clear the link and verify the upload is still in the Resumes list.
+
+The live Chromium check used two dedicated Clerk Development accounts. Both linked their own resumes successfully (`200`). Account B's request to link Account A's resume returned `404 Resume not found.` B's saved resume and status stayed unchanged. Account A's link survived a refresh and a newer upload. Unlinking retained the uploaded version, and linking it again succeeded. All 11 automated tests also passed.
 
 ### Fresh-clone checklist
 
@@ -102,4 +112,4 @@ Complete the required log during development. Record the date, prompt, suggestio
 
 ## Known limitations
 
-Resume linking, authenticated PDF downloads, and deletion are planned features. Local file storage suits local development and demos. An ephemeral hosting disk can lose uploads on redeploy, so a hosted version would use persistent object storage. The dashboard loads each user's full application list and filters it in the browser. Browser sign-in requires a configured Clerk development instance.
+Authenticated PDF downloads and deletion are planned features. Local file storage suits local development and demos. An ephemeral hosting disk can lose uploads on redeploy, so a hosted version would use persistent object storage. The dashboard loads each user's full application list and filters it in the browser. Browser sign-in requires a configured Clerk development instance.

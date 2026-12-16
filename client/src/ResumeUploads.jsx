@@ -1,27 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { resumeRequest } from './api.js'
 
-export default function ResumeUploads({ getToken }) {
-  const [items, setItems] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState('')
+export default function ResumeUploads({
+  getToken,
+  items,
+  loading,
+  loadError,
+  addResume,
+}) {
   const [uploading, setUploading] = useState(false)
   const [notice, setNotice] = useState(null)
-
-  useEffect(() => {
-    const controller = new AbortController()
-    resumeRequest(getToken, { signal: controller.signal })
-      .then(({ resumes }) => {
-        if (!controller.signal.aborted) setItems(resumes)
-      })
-      .catch((error) => {
-        if (!controller.signal.aborted) setLoadError(error.message)
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false)
-      })
-    return () => controller.abort()
-  }, [getToken])
 
   async function upload(event) {
     event.preventDefault()
@@ -31,7 +19,7 @@ export default function ResumeUploads({ getToken }) {
     setNotice(null)
     try {
       const { resume } = await resumeRequest(getToken, { form: data })
-      setItems((current) => [resume, ...current])
+      addResume(resume)
       form.reset()
       setNotice({ message: 'Resume uploaded.' })
     } catch (error) {
