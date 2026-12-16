@@ -9,6 +9,7 @@ import { HttpError } from '../middleware/errors.js'
 import { resumeUploadSchema, resumeView } from '../models/resume.js'
 
 const pdfSignature = Buffer.from('%PDF-')
+const storedPdfKey = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\.pdf$/i
 const parseUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 1, fieldSize: 512 },
@@ -40,6 +41,38 @@ export function resumeRoutes({ resumes, uploadDirectory }) {
       .project({ label: 1, size: 1, createdAt: 1 })
       .toArray()
     res.json({ resumes: items.map(resumeView) })
+  })
+
+  router.get('/:id/download', async (req, res, next) => {
+    if (!ObjectId.isValid(req.params.id)) {
+      throw new HttpError(400, 'Invalid resume ID.')
+    }
+    const resume = await resumes.findOne(
+      { _id: new ObjectId(req.params.id), userId: res.locals.userId },
+      { projection: { fileKey: 1 } },
+    )
+    if (!resume || !storedPdfKey.test(resume.fileKey)) {
+      throw new HttpError(404, 'Resume not found.')
+    }
+    res.sendFile(
+      resume.fileKey,
+      {
+        root: uploadDirectory,
+        cacheControl: false,
+        lastModified: false,
+        acceptRanges: false,
+        headers: {
+          'Content-Type': 'application/pdf',
+          'Content-Disposition': 'inline; filename="resume.pdf"',
+          'X-Content-Type-Options': 'nosniff',
+        },
+      },
+      (error) => {
+        if (error?.statusCode === 404)
+          return next(new HttpError(404, 'Resume not found.'))
+        if (error) next(error)
+      },
+    )
   })
 
   router.post('/', readUpload, async (req, res) => {

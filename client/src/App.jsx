@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { applicationRequest } from './api.js'
 import { emptyFilters, filterApplications } from './filters.js'
 import ResumeUploads from './ResumeUploads.jsx'
+import OpenResumeButton from './OpenResumeButton.jsx'
 import { useResumeVersions } from './useResumeVersions.js'
 
 const options = {
@@ -330,11 +331,20 @@ function Tracker({ getToken }) {
                               {item.appliedOn}
                             </time>
                             {item.resumeId && !resumeVersions.loading && (
-                              <span>
-                                Resume:{' '}
-                                {resumeLabels.get(item.resumeId) ??
-                                  'Linked version unavailable'}
-                              </span>
+                              <div className="linked-resume">
+                                <span>
+                                  Resume:{' '}
+                                  {resumeLabels.get(item.resumeId) ??
+                                    'Linked version unavailable'}
+                                </span>
+                                {resumeLabels.has(item.resumeId) && (
+                                  <OpenResumeButton
+                                    id={item.resumeId}
+                                    label={resumeLabels.get(item.resumeId)}
+                                    getToken={getToken}
+                                  />
+                                )}
+                              </div>
                             )}
                           </div>
                           <button

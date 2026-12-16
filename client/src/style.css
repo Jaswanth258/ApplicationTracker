@@ -173,6 +173,40 @@ button:disabled {
   padding-left: 20px;
   overflow-wrap: anywhere;
 }
+.resume-versions li,
+.linked-resume,
+.resume-preview-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.resume-versions li + li {
+  margin-top: 8px;
+}
+.resume-preview {
+  width: min(900px, calc(100% - 24px));
+  max-width: none;
+  padding: 16px;
+  border: 1px solid #e1e4ee;
+  border-radius: 14px;
+  background: #fff;
+  color: #202538;
+}
+.resume-preview::backdrop {
+  background: #20253899;
+}
+.resume-preview-header h2 {
+  flex: 1 1 220px;
+  margin: 0;
+}
+.resume-preview iframe {
+  display: block;
+  width: 100%;
+  height: min(70vh, 660px);
+  margin-top: 12px;
+  border: 1px solid #e1e4ee;
+}
 form p {
   margin: 11px 0 0;
 }

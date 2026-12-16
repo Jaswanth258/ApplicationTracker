@@ -392,3 +392,62 @@ test('links only an owned resume to an owned application and preserves the exact
   const retained = await request({ token: alice, resource: 'resumes' })
   assert.ok(retained.body.resumes.some(({ id }) => id === aliceResumeId))
 })
+
+test('serves the exact PDF only to its owner', async () => {
+  const alice = tokenFor('user_download_alice')
+  const bob = tokenFor('user_download_bob')
+  const bobPdf = Buffer.from('%PDF-1.7\nAccount B\n%%EOF\n')
+  const [a, b] = await Promise.all([
+    uploadResume(alice, { label: 'Alice download sample' }),
+    uploadResume(bob, { label: 'Bob download sample', contents: bobPdf }),
+  ])
+  assert.equal(a.status, 201)
+  assert.equal(b.status, 201)
+  const aliceId = a.body.resume.id
+  const bobId = b.body.resume.id
+
+  function download(token, id) {
+    return fetch(`${url}/api/resumes/${id}/download`, {
+      headers: {
+        Accept: 'application/pdf, application/json',
+        ...(token && { Authorization: `Bearer ${token}` }),
+      },
+    })
+  }
+
+  for (const [token, id, bytes] of [
+    [alice, aliceId, samplePdf],
+    [bob, bobId, bobPdf],
+  ]) {
+    const response = await download(token, id)
+    assert.equal(response.status, 200)
+    assert.equal(response.headers.get('Content-Type'), 'application/pdf')
+    assert.equal(
+      response.headers.get('Content-Disposition'),
+      'inline; filename="resume.pdf"',
+    )
+    assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff')
+    assert.equal(response.headers.get('Cache-Control'), 'no-store')
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes)
+  }
+
+  for (const id of [aliceId, new ObjectId().toHexString()]) {
+    const response = await download(bob, id)
+    assert.equal(response.status, 404)
+    assert.equal(response.headers.get('Content-Disposition'), null)
+    assert.deepEqual(await response.json(), { error: 'Resume not found.' })
+  }
+  const signedOut = await download(undefined, aliceId)
+  assert.equal(signedOut.status, 401)
+  await signedOut.body.cancel()
+  const invalid = await download(alice, 'invalid')
+  assert.equal(invalid.status, 400)
+  await invalid.body.cancel()
+
+  const stored = await database.resumes.findOne({ _id: new ObjectId(aliceId) })
+  await unlink(join(uploadDirectory, stored.fileKey))
+  const missingFile = await download(alice, aliceId)
+  assert.equal(missingFile.status, 404)
+  assert.equal(missingFile.headers.get('Content-Disposition'), null)
+  assert.deepEqual(await missingFile.json(), { error: 'Resume not found.' })
+})

@@ -11,6 +11,7 @@ Application Tracker helps you record where you applied, the stage you reached, a
 - Edit existing applications and combine search by company or role with type, stage, and status filters.
 - Upload and list your private resume versions.
 - Link or unlink the exact resume version on an existing application.
+- Open or download your private PDFs from the resume list or from a linked application.
 
 ## Stack and architecture
 
@@ -20,7 +21,7 @@ flowchart LR
     Browser -->|"Session token and JSON request"| API["Express API on Node.js"]
     API -->|"Verify session"| Clerk
     API -->|"Read, insert, or update using verified user ID"| MongoDB
-    API -->|"Save uploaded PDFs"| Files["Private uploads folder on the server"]
+    API -->|"Save PDFs and read them after checking ownership"| Files["Private uploads folder on the server"]
 ```
 
 The React app is in `client/`. The Express app, database connection, schema, routes, and middleware are in `server/`. Vite forwards browser API calls to Express in development. Zod validates application input and the MongoDB Node driver persists it.
@@ -35,13 +36,14 @@ The React app is in `client/`. The Express app, database connection, schema, rou
 
 On Windows, use `npm.cmd` in PowerShell if it blocks `npm.ps1`.
 
-| Method | Path                    | Result                                         |
-| ------ | ----------------------- | ---------------------------------------------- |
-| GET    | `/api/applications`     | `200` and the signed-in user's applications    |
-| POST   | `/api/applications`     | `201` and the new application                  |
-| PATCH  | `/api/applications/:id` | `200` and the updated application              |
-| GET    | `/api/resumes`          | `200` and the signed-in user's resume metadata |
-| POST   | `/api/resumes`          | `201` and metadata for the uploaded PDF        |
+| Method | Path                        | Result                                         |
+| ------ | --------------------------- | ---------------------------------------------- |
+| GET    | `/api/applications`         | `200` and the signed-in user's applications    |
+| POST   | `/api/applications`         | `201` and the new application                  |
+| PATCH  | `/api/applications/:id`     | `200` and the updated application              |
+| GET    | `/api/resumes`              | `200` and the signed-in user's resume metadata |
+| POST   | `/api/resumes`              | `201` and metadata for the uploaded PDF        |
+| GET    | `/api/resumes/:id/download` | `200` and the owner's PDF                      |
 
 Invalid authentication returns `401`. Invalid input, including a malformed application or resume ID, returns `400`. An absent or inaccessible record returns `404`. To link a resume, send its `resumeId` in an application edit. Send `resumeId: null` to clear the link.
 
@@ -57,6 +59,7 @@ Resume uploads accept a version label and one PDF up to 5 MiB. The server checks
 - **Growth features follow demand.** An indexed query is enough to start. Add a background queue when a workflow requires delayed or slow work.
 - **Resume files stay on the server.** MongoDB stores version metadata. The PDF uses a generated filename outside the public web files. If saving metadata fails, the server attempts to remove the written file.
 - **Resume links preserve the version sent.** Express verifies that the selected resume belongs to the signed-in user, then scopes the application update to that same user. A new upload creates a new version. Clearing a link leaves the old upload in the resume list.
+- **Downloads recheck ownership.** Express looks up the resume by ID and the verified session user before reading the file. A valid ID owned by someone else returns the same `404` as a missing resume. React uses an authenticated request and previews the returned PDF in the browser.
 
 ## Tests and demo
 
@@ -88,6 +91,14 @@ All ten automated tests passed, including private file persistence, metadata iso
 
 The live Chromium check used two dedicated Clerk Development accounts. Both linked their own resumes successfully (`200`). Account B's request to link Account A's resume returned `404 Resume not found.` B's saved resume and status stayed unchanged. Account A's link survived a refresh and a newer upload. Unlinking retained the uploaded version, and linking it again succeeded. All 11 automated tests also passed.
 
+### Private PDF checkpoint
+
+1. In each account, choose **Open PDF** beside an owned resume and verify the expected PDF appears. The preview also offers **Download PDF**. A linked application opens the exact version it records.
+2. With Account B's session, request `GET /api/resumes/:id/download` using Account A's resume ID. Expect `404` and a JSON error. A signed-out request returns `401`.
+3. This deliberate request represents someone who already knows the ID. It verifies the server's ownership check independently of what the dashboard displays.
+
+The live Chromium check used the same two Clerk Development accounts. A opened and downloaded the linked v3 PDF, and B opened and downloaded its own PDF. Both downloads returned `200`, and the preview and downloaded bytes matched the corresponding sample files. B's direct request using A's ID returned a `404` JSON error with no PDF. The signed-out request returned `401`. All 12 automated tests passed.
+
 ### Fresh-clone checklist
 
 1. Clone the repository into a new folder and change into it. Check that it includes `package-lock.json`, `client/.env.example`, and `server/.env.example`.
@@ -112,4 +123,4 @@ Complete the required log during development. Record the date, prompt, suggestio
 
 ## Known limitations
 
-Authenticated PDF downloads and deletion are planned features. Local file storage suits local development and demos. An ephemeral hosting disk can lose uploads on redeploy, so a hosted version would use persistent object storage. The dashboard loads each user's full application list and filters it in the browser. Browser sign-in requires a configured Clerk development instance.
+Deletion is a planned feature. Local file storage suits local development and demos. An ephemeral hosting disk can lose uploads on redeploy, so a hosted version would use persistent object storage. The dashboard loads each user's full application list and filters it in the browser. Browser sign-in requires a configured Clerk development instance.

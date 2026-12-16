@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { resumeRequest } from './api.js'
+import OpenResumeButton from './OpenResumeButton.jsx'
 
 export default function ResumeUploads({
   getToken,
@@ -80,7 +81,10 @@ export default function ResumeUploads({
           (items.length > 0 ? (
             <ul className="resume-versions">
               {items.map(({ id, label }) => (
-                <li key={id}>{label}</li>
+                <li key={id}>
+                  <span>{label}</span>
+                  <OpenResumeButton id={id} label={label} getToken={getToken} />
+                </li>
               ))}
             </ul>
           ) : (

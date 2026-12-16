@@ -1,4 +1,4 @@
-async function authenticatedRequest(
+async function authenticatedFetch(
   getToken,
   path,
   { method = 'GET', body, signal, headers } = {},
@@ -6,7 +6,7 @@ async function authenticatedRequest(
   const token = await getToken()
   if (!token) throw new Error('Your session ended. Sign in to continue.')
 
-  const response = await fetch(path, {
+  return fetch(path, {
     method,
     signal,
     headers: {
@@ -16,6 +16,10 @@ async function authenticatedRequest(
     },
     body,
   })
+}
+
+async function authenticatedRequest(getToken, path, options) {
+  const response = await authenticatedFetch(getToken, path, options)
   const result = await response.json().catch(() => null)
   if (!response.ok || !result) {
     throw new Error(
@@ -25,6 +29,22 @@ async function authenticatedRequest(
     )
   }
   return result
+}
+
+export async function resumePdfRequest(getToken, id) {
+  const response = await authenticatedFetch(
+    getToken,
+    `/api/resumes/${encodeURIComponent(id)}/download`,
+    { headers: { Accept: 'application/pdf, application/json' } },
+  )
+  if (!response.ok) {
+    const result = await response.json().catch(() => null)
+    throw new Error(result?.error ?? 'Could not open the resume.')
+  }
+  if (response.headers.get('Content-Type') !== 'application/pdf') {
+    throw new Error('The server did not return a PDF.')
+  }
+  return response.blob()
 }
 
 export function applicationRequest(
