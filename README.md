@@ -30,6 +30,8 @@ The React app is in `client/`. The Express app, database connection, schema, rou
 4. Copy `server/.env.example` to `server/.env`. Set `CLERK_PUBLISHABLE_KEY` to the same key and `CLERK_SECRET_KEY` to the matching secret. Set `MONGODB_URI` for your database. The example points to localhost.
 5. Run `npm run dev` and open [localhost:5173](http://localhost:5173).
 
+On Windows, use `npm.cmd` in PowerShell if it blocks `npm.ps1`.
+
 | Method | Path                    | Result                                      |
 | ------ | ----------------------- | ------------------------------------------- |
 | GET    | `/api/applications`     | `200` and the signed-in user's applications |
@@ -53,9 +55,21 @@ Run `npm test` for the API integration and filter tests. The integration tests s
 
 For the browser walkthrough, sign in as Account A, save a sample application, and refresh. Search by company and filter for its current stage. Edit the application and change its stage. The row should disappear from the current view and return with the updated stage after you clear the filters. Refresh to verify that the edit persisted. Sign in as Account B and confirm that B sees only its own records.
 
-Milestone 1 verification on December 16, 2026 passed all three automated tests. They confirmed owner-scoped creation and reads against MongoDB, rejection of missing or invalid sessions, and rejection of invalid input without additional records. The manual two-account browser walkthrough awaits a configured Clerk development app.
+Milestone 1 passed all three automated tests. They confirmed owner-scoped creation and reads against MongoDB, rejection of missing or invalid sessions, and rejection of invalid input without additional records.
 
 Milestone 2 passed six automated tests. Both test identities could update their own records. A cross-account edit returned the same `404` as a missing record and left the original unchanged. The filter tests verified combined criteria and how an edit changes the results. A separate Chromium run with a test session and sample API responses covered the edit form, save retry, cancellation, and clearing filters.
+
+### Live two-account ownership check
+
+With two signed-in Clerk development accounts, the tester used Account B's session to request an edit to Account A's Frigga Cloud application. The live API returned `404 Application not found.` Account A refreshed its dashboard and the stage still showed `Interview`.
+
+### Fresh-clone checklist
+
+1. Clone the repository into a new folder and change into it. Check that it includes `package-lock.json`, `client/.env.example`, and `server/.env.example`.
+2. Run `npm ci` to install the locked dependencies.
+3. Run `npm test`, `npm run lint`, and `npm run format:check`. These checks can run before entering Clerk keys. `npm test` starts its own MongoDB instance and can use a preinstalled test binary via `MONGOMS_SYSTEM_BINARY`.
+4. Follow **Setup and run** to configure the two local environment files, choose an empty test database, and start the tracker. Run `npm run build` with the Clerk publishable key configured to verify the build that includes the sign-in flow.
+5. Repeat the browser walkthrough and the two-account ownership check. Run `git status --short` to verify that the local environment files, installed dependencies, and build output leave the checkout clean.
 
 ## Code0 development log
 
