@@ -1,0 +1,14 @@
+Redacted transcript of the candidate's upload validation test run.
+Local paths and run timings have been omitted.
+
+node --test --test-name-pattern 'saves resume bytes|rejects signed-out, mislabeled|exact upload size limit|removes a written file' server/app.test.js
+
+PASS saves resume bytes under a generated key and lists metadata only for the owner
+PASS rejects signed-out, mislabeled, oversized, and invalid-label uploads before saving
+PASS accepts a PDF at the exact upload size limit
+Application API error: Error
+PASS removes a written file if its resume record cannot be saved
+
+Tests: 4
+Passed: 4
+Failed: 0

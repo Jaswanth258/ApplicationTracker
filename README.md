@@ -65,7 +65,32 @@ Resume uploads accept a version label and one PDF up to 5 MiB. The server checks
 
 Run `npm test` for the API integration and filter tests. The integration tests start a disposable MongoDB 7.0.24 instance and verify locally signed session fixtures through Clerk's Express middleware. The first run may download a MongoDB test executable. Run `npm run lint`, `npm run format:check`, and `npm run build` before committing.
 
-For the browser walkthrough, sign in as Account A, save a sample application, and refresh. Search by company and filter for its current stage. Edit the application and change its stage. The row should disappear from the current view and return with the updated stage after you clear the filters. Refresh to verify that the edit persisted. Sign in as Account B and confirm that B sees only its own records.
+### Demo screenshots
+
+The screenshots use a dedicated demo account, mock applications, and a fictional resume.
+
+**Dashboard.** View saved applications and narrow the list by company or role, type, stage, and status.
+
+![Application Tracker dashboard showing three mock applications and the search and filter controls](docs/demo/dashboard.png)
+
+**Frigga Cloud application at Interview.** The filtered list shows the updated stage and the linked resume version for the Software Developer Intern role.
+
+![Frigga Cloud Software Developer Intern application filtered to Interview, with Software Developer Intern v3 linked](docs/demo/frigga-cloud-interview.png)
+
+**Linked resume preview.** Open the exact PDF version from its application row.
+
+![Private PDF preview for the linked Software Developer Intern v3 sample resume](docs/demo/linked-resume-preview.png)
+
+### Demo walkthrough
+
+1. Sign in and save a sample application. Refresh to confirm it was saved.
+2. Search by company and filter for **Assessment**. Edit the matching application to **Interview** while the filter is still active. The row drops out of the list once the save succeeds.
+3. Select **Clear filters**. The row returns at **Interview**. Refresh to confirm the stage persisted.
+4. Link a sample resume version through **Edit**, then choose **Open PDF** on the application row to see the exact linked file.
+
+### Live browser results
+
+In a live Chromium rehearsal with a Clerk development account, saving the stage change from Assessment to Interview returned `200` and removed the row from the active Assessment results. **Clear filters** reset the search text, Type, Stage, and Status. Both sample rows returned, and the edited row stayed at Interview after refresh. The linked resume version also persisted after refresh. Its preview and download matched the original sample PDF byte for byte.
 
 Milestone 1 passed all three automated tests. They confirmed owner-scoped creation and reads against MongoDB, rejection of missing or invalid sessions, and rejection of invalid input without additional records.
 
@@ -107,6 +132,8 @@ The live Chromium check used the same two Clerk Development accounts. A opened a
 4. Follow **Setup and run** to configure the two local environment files, choose an empty test database, and start the tracker. Run `npm run build` with the Clerk publishable key configured to verify the build that includes the sign-in flow.
 5. Repeat the browser walkthrough and the two-account ownership check. Run `git status --short` to verify that the local environment files, installed dependencies, and build output leave the checkout clean.
 
+On December 17, 2026, a fresh Windows checkout with Node.js 24 passed the locked install, all 12 tests, lint, Prettier, and the build with a Clerk development publishable key. A browser check of that build used a disposable MongoDB database and two Clerk development accounts. Account A could save and edit applications, clear all filters, and refresh to see the saved stage. Account B's empty application list stayed separate from Account A's records.
+
 ### Windows build recovery
 
 If Vite reports `Cannot find native binding` on Windows x64 after installation, restore the Rolldown binding using the version in the lockfile. Run these PowerShell commands in the checkout root. [Rolldown troubleshooting](https://github.com/rolldown/rolldown/blob/main/docs/guide/troubleshooting.md)
@@ -119,7 +146,57 @@ npm.cmd run build
 
 ## Code0 development log
 
-Complete the required log during development. Record the date, prompt, suggestion, independent verification, outcome, and screenshot from each genuine Code0 activity.
+### 1. Resume ownership review · December 17, 2026
+
+**What I asked.** Trace resume ownership in the application edit and PDF download routes, identify the relevant tests, and explain what happens when Account B submits Account A's resume ID.
+
+**What Code0 found.** The edit route checks the selected resume against the signed-in user, then scopes the application update to that same user. The download route checks the resume ID and the verified user ID before serving the PDF. Both routes return `404` when B submits A's resume ID. Code0 suggested checking the resume picker and confirming that a denied edit keeps B's existing link.
+
+**What I independently verified.** I ran the two focused tests in `server/app.test.js` from the project root. My terminal reported **2 passed, 0 failed**. B could attach and download its own resume. B's attempt to attach A's resume returned `404` and preserved the existing link and status. B's download request for A's resume returned `404` with a JSON error. An owned PDF was served successfully, and a signed-out request returned `401`.
+
+**What I clarified.** The server generates filenames with `randomUUID()`, while the download check validates the UUID-shaped filename and `.pdf` suffix. The file-serving callback maps file errors with `statusCode === 404` to **Resume not found** and forwards other errors to the central handler. The focused tests verify API behavior. The live walkthrough above covers the browser picker and the end-to-end flow.
+
+**Outcome.** The review and tests confirmed the ownership checks as implemented.
+
+**CodeZero evidence.** [Review prompt](docs/code0/ownership-prompt.jpg) · [Route findings](docs/code0/ownership-routes.jpg) · [Test coverage and verification advice](docs/code0/ownership-findings.jpg)
+
+### 2. Resume upload validation and cleanup · December 17, 2026
+
+**What I asked.** Trace `POST /api/resumes` from Clerk session verification through Multer, file checks, filename generation, and the MongoDB insert. Identify the size-boundary and cleanup tests.
+
+**What Code0 found.** Express checks the session before parsing the upload. Multer applies the 5 MiB limit, the route checks the `%PDF-` signature, and the server creates the file under a generated name. If the database insert fails, the route attempts to remove the file and rethrows the original error. Code0 pointed me to the size-boundary and cleanup tests.
+
+**What I independently verified.** I ran four focused upload tests and got **4 passed, 0 failed**. The tests verified the stored bytes and generated filename, rejection of a renamed text file, acceptance at exactly 5 MiB, rejection one byte over the limit, and removal of the file after a simulated insert failure.
+
+**What I corrected.** The oversized fixture starts with a valid PDF signature, so it confirms the size limit for that fixture. The renamed text file is a separate test. The simulated insert failure verifies successful cleanup. The cleanup-error log belongs to a different branch where file removal itself fails. The server also creates the private uploads directory at startup.
+
+**Outcome.** The focused tests confirmed the upload limits and cleanup behavior described above.
+
+**CodeZero evidence.** [Review prompt](docs/code0/upload-prompt.jpg) · [Cleanup findings](docs/code0/upload-cleanup.jpg) · [Test references and claims to verify](docs/code0/upload-test-findings.jpg) · [Redacted transcript of my four-test terminal run](docs/code0/upload-terminal.txt)
+
+### 3. Private PDF downloads · December 17, 2026
+
+**What I asked.** Trace the private download from React through the authenticated Express route to the stored PDF. Identify the ownership checks, response headers, and preview cleanup to verify.
+
+**What Code0 found.** Express scopes the resume lookup to the verified Clerk user before serving a file. React creates a temporary browser URL for the authenticated response and revokes it when the preview closes. Code0 suggested checking that the preview and download match the uploaded PDF and that the preview URL is released.
+
+**Verification run by Codex.** After I ran the Code0 review, Codex reran the focused server integration test in `server/app.test.js` and got **1 passed, 0 failed**. In a live run with two Clerk development accounts, A opened the exact resume version linked to its application and B opened its own resume. Both downloads returned `200` and matched their respective sample PDFs byte for byte. B's request for A's known resume ID returned `404` with a JSON error. A signed-out request returned `401`.
+
+**Outcome.** The review and test runs confirmed that each account could open its own PDF and that the API denied cross-account access. Codex also checked that both preview URLs stopped resolving after the dialogs closed.
+
+**CodeZero evidence.** [Download review and verification advice](docs/code0/download-findings.jpg)
+
+### 4. Application search and filters · December 17, 2026
+
+**What I asked.** Trace the application list from the authenticated API request through React search and filters. Explain how the filters combine, how they reset, and what happens when a saved edit changes whether a row matches.
+
+**What Code0 found.** Search trims surrounding spaces and matches part of the company or role without regard to case. Each active Type, Stage, and Status filter must also match. Clear filters resets all four inputs. After the API confirms an edit, React replaces the saved row and recalculates the visible list. Code0 flagged that the automated client tests exercise the filter function and leave browser interactions uncovered.
+
+**Verification run by Codex.** After I ran the Code0 review, Codex checked that the list query in `server/routes/applications.js` uses the verified user ID before React filters any rows. The focused filter tests finished with **2 passed, 0 failed** and the full suite finished with **12 passed, 0 failed**, including the account-scoped list test.
+
+**Outcome.** The automated checks verified the filter function and the API. Codex also ran the live browser walkthrough above and verified that a saved edit removes the row from the active filter, Clear filters resets all four controls, and the updated stage remains after refresh.
+
+**CodeZero evidence.** [Review prompt](docs/code0/filters-prompt.jpg) · [Filter findings](docs/code0/filters-findings.jpg) · [Coverage notes](docs/code0/filters-coverage.jpg) · [Focused terminal output](docs/code0/filters-terminal.txt)
 
 ## Known limitations
 
