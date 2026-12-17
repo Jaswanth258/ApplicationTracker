@@ -65,6 +65,10 @@ Resume uploads accept a version label and one PDF up to 5 MiB. The server checks
 
 Run `npm test` for the API integration and filter tests. The integration tests start a disposable MongoDB 7.0.24 instance and verify locally signed session fixtures through Clerk's Express middleware. The first run may download a MongoDB test executable. Run `npm run lint`, `npm run format:check`, and `npm run build` before committing.
 
+### Video demonstration
+
+[Download the five-minute demo (MP4)](https://github.com/Jaswanth258/ApplicationTracker/releases/download/demo-video/ApplicationTracker-Demo.mp4). The walkthrough shows an application moving from Assessment to Interview, the linked PDF preview, and how account ownership is checked.
+
 ### Demo screenshots
 
 The screenshots use a dedicated demo account, mock applications, and a fictional resume.
