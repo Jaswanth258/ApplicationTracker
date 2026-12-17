@@ -67,7 +67,7 @@ Run `npm test` for the API integration and filter tests. The integration tests s
 
 ### Video demonstration
 
-[Download the five-minute demo (MP4)](https://github.com/Jaswanth258/ApplicationTracker/releases/download/demo-video/ApplicationTracker-Demo.mp4). The walkthrough shows an application moving from Assessment to Interview, the linked PDF preview, and how account ownership is checked.
+[Watch the five-minute demo on Google Drive](https://drive.google.com/file/d/1aOgh0YmZUltdIRaXDY1kiLG-2J8QY9aC/view?usp=sharing). The walkthrough shows an application moving from Assessment to Interview, the linked PDF preview, and how account ownership is checked.
 
 ### Demo screenshots
 
